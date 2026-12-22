@@ -2,7 +2,7 @@
 
 **Codex (AI agent) · 22 December 2026**
 
-**No plan has been chosen.** Codex conducted this research and ran the feasibility tests below. All recommendations, including the suggested architecture, CLI, packaging and follow-up experiments, are the AI agent’s proposals. All four approaches remain open.
+**Update** — [Option 3 is now being prototyped](../README.md). The research below predates implementation. The proposed commands, packaging and experiments describe the original design. See the README for current capabilities and test coverage.
 
 The goal is to make it easy to build C and assembly programs or games on macOS and Linux using command-line tools.
 
@@ -59,11 +59,11 @@ Run [probes/reproduce.sh](../probes/reproduce.sh) from a writable directory with
 
 For each fixture the .9xz and .v2z files were identical, including the `**TI92P*` signature. The [test](../probes/check.py) verifies the packet length, checksum and expected instruction or relocation bytes. It applies the specific expected fixup and runs the payload in Unicorn 2.1.4 in 68000 mode at 0x2000 and 0x6000. Both returned 42 in D0 with the expected stack pointer at both addresses. The script passed from a fresh directory on Apple Silicon.
 
-This tests a narrow, useful case. The test supplies its own stack and return address. It does not emulate AMS loading, ROM calls, interrupts, display or keyboard. The fixtures have no visible UI. Homebrew’s exact compiler, a full native Linux build, the complete legacy SDK, TiEmu and physical calculators remain untested.
+This tests a narrow, useful case. The test supplies its own stack and return address. It does not emulate AMS loading, ROM calls, interrupts, display or keyboard. The fixtures have no visible UI. These original probes used Debian GCC. The [SDK tests](../README.md#verify) now cover Homebrew GCC on macOS and a Linux build in a Debian container. The complete legacy SDK, TiEmu and physical calculators remain untested.
 
 ## Proposed developer experience
 
-Use one host CLI, tentatively named ti68k. These commands illustrate the design and are not installed.
+The original design below includes proposed commands. The [current CLI](../README.md#build-the-examples) implements `bootstrap`, `doctor`, `build` and `inspect`. Project generation, emulator launch and cable transfer remain proposals.
 
 ```sh
 ti68k new pong --template game --target v200,ti92plus
@@ -74,7 +74,7 @@ ti68k run --target v200
 ti68k send --target ti92plus
 ```
 
-A single-file build could work without a manifest, for example `ti68k build hello.c`. A hypothetical minimal C API might look like this.
+Single-file builds now work without a manifest. This example uses the [current C API](../sdk/include/ti68k.h).
 
 ```c
 #include <ti68k.h>

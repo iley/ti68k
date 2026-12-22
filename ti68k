@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""Build standalone Voyage 200 and TI-92 Plus programs."""
+import argparse
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+import ti_packet
+
+ROOT = Path(__file__).resolve().parent
+SDK = ROOT / "sdk"
+REV = "f9d6c34671982fa9c4204c10998c57aad05d4b18"
+SOURCE = ROOT / ".tools" / REV
+LINKER = SOURCE / "trunk/tigcc/ld-tigcc/ld-tigcc"
+PREFIX = os.environ.get("CROSS_COMPILE", "m68k-elf-")
+FLAGS = ["-m68000", "-Os", "-ffreestanding", "-fno-pic", "-fno-pie",
+         "-fno-common", "-fno-asynchronous-unwind-tables", "-fno-unwind-tables",
+         "-ffunction-sections", "-fdata-sections", "-Wall", "-Wextra"]
+
+
+def run(*cmd, **kwargs):
+    return subprocess.run(cmd, check=True, text=True, **kwargs)
+
+
+def bootstrap():
+    if not SOURCE.exists():
+        SOURCE.parent.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=SOURCE.parent) as tmp:
+            repo = Path(tmp) / "gcc4ti"
+            run("git", "init", "-q", repo)
+            run("git", "fetch", "--depth=1", "https://github.com/debrouxl/gcc4ti.git",
+                REV, cwd=repo)
+            run("git", "checkout", "-q", REV, cwd=repo)
+            repo.rename(SOURCE)
+    run("make", "-C", LINKER.parent, "CFLAGS=-Os -fno-exceptions", "ld-tigcc")
+
+
+def doctor():
+    print(f"SDK {SDK}\nGCC4TI {REV}")
+    missing = []
+    for tool in (PREFIX + "gcc", PREFIX + "readelf", str(LINKER)):
+        path = shutil.which(tool)
+        if path:
+            # ld-tigcc exits with status 1 even for --version.
+            version = subprocess.run([path, "--version"], text=True, stdout=subprocess.PIPE,
+                                     stderr=subprocess.STDOUT, check=tool != str(LINKER)).stdout
+            print(path, version.splitlines()[0])
+        else:
+            missing.append(tool)
+    if missing:
+        raise ValueError("missing " + ", ".join(missing) +
+                         " (install the cross compiler and run ti68k bootstrap)")
+
+
+def check_object(obj, source):
+    # Reject formats the ELF importer may otherwise silently mishandle.
+    report = run(PREFIX + "readelf", "-WSsr", obj, stdout=subprocess.PIPE,
+                 env=dict(os.environ, LC_ALL="C")).stdout
+    for line in report.splitlines():
+        fields = line.split()
+        if re.match(r"\s*\d+:", line) and len(fields) >= 7:
+            kind, binding, visibility, section = fields[3:7]
+            if (kind == "TLS" or binding == "WEAK" or visibility != "DEFAULT"
+                    or section == "COM"):
+                raise ValueError(f"{source} unsupported symbol in {line.strip()}")
+        section = re.match(r"\s*\[\s*\d+\]\s+(\S+)\s+(\S+)", line)
+        if section:
+            name, kind = section.groups()
+            if (name.startswith((".ctors", ".dtors", ".debug", ".eh_frame"))
+                    or kind in ("INIT_ARRAY", "FINI_ARRAY", "PREINIT_ARRAY", "GROUP")):
+                raise ValueError(f"{source} unsupported section {name}")
+        if len(fields) >= 3 and fields[2].startswith("R_68K_"):
+            if fields[2] not in ("R_68K_32", "R_68K_PC16"):
+                raise ValueError(f"{source} unsupported relocation {fields[2]}")
+
+
+def describe(path, packet):
+    print(f"{path}  {packet.name}  {path.stat().st_size} bytes  "
+          f"{len(packet.code)} payload bytes  {len(packet.relocations)} relocations")
+
+
+def build(args):
+    name = (args.name or args.sources[0].stem).lower()
+    if not ti_packet.valid_name(name):
+        raise ValueError("use -n with a 1–8 character variable name starting with a letter")
+    if not LINKER.is_file():
+        raise ValueError("run ti68k bootstrap to build ld-tigcc")
+    sources = [SDK / "start.S", *args.sources, SDK / "memory.c",
+               SDK / "integer.c", SDK / "graphics.c"]
+    args.out.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=args.out) as tmp:
+        work = Path(tmp).resolve()
+        objects = []
+        for i, src in enumerate(sources):
+            if src.suffix not in (".c", ".s", ".S"):
+                raise ValueError(f"expected .c, .s or .S source, got {src}")
+            obj = work / f"{i}.o"
+            flags = FLAGS if src.suffix == ".c" else ["-m68000", "-fno-pic", "-fno-pie"]
+            run(PREFIX + "gcc", *flags, "-I", SDK / "include", "-c", src.resolve(), "-o", obj)
+            check_object(obj, src)
+            objects.append(obj.name)
+
+        # The importer can emit errors and still return success and write files.
+        result = subprocess.run([LINKER, "--remove-unused", "--omit-bss-init", "-n", name, "-o", "out", *objects],
+                                cwd=work, text=True, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT)
+        if result.returncode or result.stdout.strip():
+            raise ValueError("ld-tigcc failed\n" + result.stdout.strip())
+        files = [work / ("out" + ext) for ext in (".v2z", ".9xz")]
+        data = files[0].read_bytes()
+        packet = ti_packet.parse(data)
+        if files[1].read_bytes() != data or packet.name != name:
+            raise ValueError("unexpected linker output for the two targets")
+        for path in files:
+            dest = args.out / (name + path.suffix)
+            path.replace(dest)
+            describe(dest, packet)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("bootstrap", help="fetch and build the pinned ELF linker")
+    commands.add_parser("doctor", help="check the selected toolchain")
+    compile_cmd = commands.add_parser("build", help="compile C and GNU assembly for both models")
+    compile_cmd.add_argument("sources", type=Path, nargs="+")
+    compile_cmd.add_argument("-n", "--name", help="calculator variable name and output stem")
+    compile_cmd.add_argument("-o", "--out", type=Path, default=Path("build"), help="output directory")
+    inspect = commands.add_parser("inspect", help="verify a transfer file and show statistics")
+    inspect.add_argument("file", type=Path)
+    args = parser.parse_args()
+    if args.command == "bootstrap":
+        bootstrap()
+    elif args.command == "doctor":
+        doctor()
+    elif args.command == "inspect":
+        describe(args.file, ti_packet.parse(args.file.read_bytes()))
+    else:
+        build(args)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, OSError, subprocess.CalledProcessError) as error:
+        sys.exit(f"ti68k: {error}")
