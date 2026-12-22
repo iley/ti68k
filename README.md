@@ -11,6 +11,13 @@ have not been validated in TiEmu, on real AMS or on hardware. Keep programs
 unarchived in RAM for experiments. The startup code doesn't protect archived
 copies from deletion during AMS event processing.
 
+## Next milestone
+
+Build a playable Tetris-style falling-block game for the TI-92 Plus and Voyage 200
+using the SDK. [The milestone proposal](docs/game-milestone.md), written by
+Codex (an AI agent), outlines possible SDK changes, a desktop development
+workflow and tests for both targets.
+
 ## Build the examples
 
 Use Python 3.9+, Git, make, a host C compiler and m68k GCC with GNU binutils.
