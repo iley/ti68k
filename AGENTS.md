@@ -1,5 +1,8 @@
 # Working on ti68k
 
+At the end of each task, commit your changes before reporting completion.
+Leave unrelated changes out of the commit.
+
 Keep [README.md](README.md) focused on installation and use. Record development
 constraints and validation status here. The [initial research](docs/initial-research.md)
 explains the toolchain choice. The [probes](probes/) are independent of the SDK.
