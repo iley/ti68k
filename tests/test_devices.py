@@ -77,7 +77,7 @@ class DeviceTests(unittest.TestCase):
         cpu.mem_write(0xf000, struct.pack(">I", 0xa000))
         cpu.reg_write(reg.UC_M68K_REG_SR, 0)
         cpu.reg_write(reg.UC_M68K_REG_A7, 0xf000)
-        cpu.emu_start(base, 0xa000, count=3000000)
+        cpu.emu_start(base, 0xa000, count=10000000)
         self.assertEqual(cpu.reg_read(reg.UC_M68K_REG_PC), 0xa000)
         self.assertEqual(cpu.mem_read(0x4c00, len(lcd)), lcd)
         self.assertEqual(masks, [0x0700, 0x0200] * len(scans))
@@ -119,7 +119,11 @@ int main(void) {
             self.assertEqual(data, (out / "blocks.9xz").read_bytes())
             packet = parse(data)
         frames = []
-        scans = [{}, {0: 0x10}, {}, {4: 1}, {}, {8: 0x40}, {}]
+        scans = [{}, {0: 0x10}, {}, {4: 1}, {}]
+        # Pause, attempt a drop, resume, then pile up until spawn is blocked.
+        scans += [{6: 0x80}, {}, {4: 1}, {}, {6: 0x80}, {}]
+        scans += [{4: 1}, {}] * 24
+        scans += [{9: 2}, {}, {8: 0x40}, {}]
         self.assertEqual(self.execute(packet, scans, frames=frames), 0)
         # Left wall at x=89, followed by movement and a hard drop.
         self.assertTrue(all(frames[0][y * 30 + 11] & 0x40 for y in range(3, 125)))
@@ -128,3 +132,14 @@ int main(void) {
         # A dropped piece leaves solid pixels on the bottom row inside the wall.
         self.assertFalse(any(frames[0][120 * 30 + 12:120 * 30 + 18]))
         self.assertTrue(any(frames[4][120 * 30 + 12:120 * 30 + 18]))
+
+        self.assertNotEqual(frames[5], frames[6])
+        self.assertEqual(frames[6], frames[9])
+        self.assertEqual(frames[5], frames[10])
+        # Only game over displays the bottom-right retry prompt.
+        def retry(frame):
+            return any(frame[116 * 30 + 20:116 * 30 + 29])
+
+        self.assertTrue(retry(frames[-4]))
+        self.assertFalse(retry(frames[-3]))
+        self.assertFalse(any(frames[-3][120 * 30 + 12:120 * 30 + 18]))
