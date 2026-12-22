@@ -1,4 +1,4 @@
-# Next milestone — Build a playable falling-block game
+# Game milestone — Build a playable falling-block game
 
 **Proposal by Codex (AI agent) · 22 December 2026**
 
@@ -9,6 +9,15 @@ a small, original falling-block game as a buildable example.
 The goal is agreed. The design, work sequence and completion criteria below
 are my recommendations as an AI agent. The [README](../README.md) documents
 what works today.
+
+## Implementation status
+
+[Cairn](../examples/blocks/) implements the proposed loop and controls.
+[Build and play instructions](../README.md#play-cairn) include the tested
+configurations. The desktop backend was smoke-tested with SDL2 dummy video.
+The calculator backend has passed simulated ROM and port tests. TiEmu and
+hardware checks remain open for both models. See [device notes](devices.md)
+for specific assumptions to validate. No real frame times have been measured.
 
 ## What should be playable
 
@@ -97,16 +106,16 @@ problem. Record emulator observations separately from physical device results.
 
 ## Proposed completion checklist
 
-- [ ] A fresh checkout builds `blocks.9xz` and `blocks.v2z` without SDL.
+- [x] A fresh checkout builds `blocks.9xz` and `blocks.v2z` without SDL.
       Both pass `ti68k inspect`.
-- [ ] The same game sources run on macOS and Linux with the optional host backend.
-- [ ] Automated tests cover wall and floor collisions, blocked rotations,
+- [x] The same game sources run on macOS and Linux with the optional host backend.
+- [x] Automated tests cover wall and floor collisions, blocked rotations,
       simultaneous row clears, game over, restart, key repeat, timer wraparound,
       pause and replay at different rendering rates.
 - [ ] On each TiEmu target, a player can complete a round, restart, then exit
       to AMS with the screen restored and the keyboard working. Record any
       untested target explicitly and leave this item open.
-- [ ] The README documents build commands, controls, tested configurations,
+- [x] The README documents build commands, controls, tested configurations,
       program size and known limits. Claim physical hardware support only after
       repeating the playthrough on the corresponding device.
 
