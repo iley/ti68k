@@ -21,4 +21,6 @@ typedef uint8_t Frame[SCREEN_HEIGHT][SCREEN_STRIDE];
 void sprite8(Frame frame, int16_t x, int16_t y, const uint8_t rows[8]);
 void present(const uint8_t frame[SCREEN_HEIGHT][SCREEN_STRIDE]);
 
+#include "play.h"
+#include "draw.h"
 #endif
