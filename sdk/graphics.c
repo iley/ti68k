@@ -14,6 +14,7 @@ void sprite8(Frame frame, int16_t x, int16_t y, const uint8_t rows[8])
     }
 }
 
+#ifndef TI68K_HOST
 void present(const uint8_t frame[SCREEN_HEIGHT][SCREEN_STRIDE])
 {
     volatile uint8_t *lcd = (volatile uint8_t *)0x4c00;
@@ -21,3 +22,4 @@ void present(const uint8_t frame[SCREEN_HEIGHT][SCREEN_STRIDE])
         for (int i = 0; i < SCREEN_STRIDE; ++i)
             *lcd++ = frame[y][i];
 }
+#endif

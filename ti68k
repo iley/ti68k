@@ -4,6 +4,7 @@ import argparse
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -90,7 +91,8 @@ def build(args):
     if not LINKER.is_file():
         raise ValueError("run ti68k bootstrap to build ld-tigcc")
     sources = [SDK / "start.S", *args.sources, SDK / "memory.c",
-               SDK / "integer.c", SDK / "graphics.c"]
+               SDK / "integer.c", SDK / "graphics.c", SDK / "draw.c",
+               SDK / "play.c", SDK / "devices.S"]
     args.out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=args.out) as tmp:
         work = Path(tmp).resolve()
@@ -121,6 +123,21 @@ def build(args):
             describe(dest, packet)
 
 
+def run_host(sources):
+    if any(path.suffix != ".c" for path in sources):
+        raise ValueError("the host backend only supports C sources")
+    if not shutil.which("sdl2-config"):
+        raise ValueError("install SDL2 development files (sdl2-config) for --host")
+    flags = run("sdl2-config", "--cflags", "--libs", stdout=subprocess.PIPE).stdout
+    with tempfile.TemporaryDirectory() as tmp:
+        binary = Path(tmp) / "preview"
+        # Let host system headers take precedence over freestanding string.h.
+        run("cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-DTI68K_HOST",
+            "-idirafter", SDK / "include", *sources, SDK / "graphics.c",
+            SDK / "draw.c", SDK / "play.c", SDK / "host.c", "-o", binary, *shlex.split(flags))
+        run(binary)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -130,6 +147,9 @@ def main():
     compile_cmd.add_argument("sources", type=Path, nargs="+")
     compile_cmd.add_argument("-n", "--name", help="calculator variable name and output stem")
     compile_cmd.add_argument("-o", "--out", type=Path, default=Path("build"), help="output directory")
+    preview = commands.add_parser("run", help="run a packed-frame C program with SDL2")
+    preview.add_argument("--host", action="store_true", required=True)
+    preview.add_argument("sources", type=Path, nargs="+")
     inspect = commands.add_parser("inspect", help="verify a transfer file and show statistics")
     inspect.add_argument("file", type=Path)
     args = parser.parse_args()
@@ -137,6 +157,8 @@ def main():
         bootstrap()
     elif args.command == "doctor":
         doctor()
+    elif args.command == "run":
+        run_host(args.sources)
     elif args.command == "inspect":
         describe(args.file, ti_packet.parse(args.file.read_bytes()))
     else:
